@@ -1,0 +1,18 @@
+{% load bookmarks %}
+{% for node in nodes %}
+  <li>
+    {% folder_url folder_navigation node.folder.id as node_url %}
+    {% if node.children %}
+      <details {% if node.folder.id in folder_navigation.expanded %}open{% endif %}>
+        <summary>
+          <a href="{{ node_url }}" {% if node.folder.id == folder_navigation.active_id %}aria-current="page"{% endif %}>{{ node.folder.name }}</a>
+        </summary>
+        <ul>
+          {% include 'bookmarks/folder_nodes.html' with nodes=node.children %}
+        </ul>
+      </details>
+    {% else %}
+      <a href="{{ node_url }}" {% if node.folder.id == folder_navigation.active_id %}aria-current="page"{% endif %}>{{ node.folder.name }}</a>
+    {% endif %}
+  </li>
+{% endfor %}

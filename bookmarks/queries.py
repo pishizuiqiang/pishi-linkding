@@ -7,6 +7,7 @@ from django.db.models import Case, CharField, Exists, OuterRef, Q, QuerySet, Whe
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Lower
 
+from bookmarks.folders import folder_tree_for_search
 from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
@@ -35,7 +36,13 @@ def query_bookmarks(
     profile: UserProfile,
     search: BookmarkSearch,
 ) -> QuerySet:
-    return _base_bookmarks_query(user, profile, search).filter(is_archived=False)
+    bookmarks = _base_bookmarks_query(user, profile, search).filter(is_archived=False)
+    if search.folder == BookmarkSearch.FOLDER_UNFILED:
+        return bookmarks.filter(folder__isnull=True)
+    if search.folder is not None:
+        tree = folder_tree_for_search(user, search)
+        return bookmarks.filter(folder_id__in=tree.descendant_ids(search.folder.pk))
+    return bookmarks
 
 
 def query_archived_bookmarks(

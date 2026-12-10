@@ -3,10 +3,12 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
+from bookmarks.folders import FolderTree
 from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
     BookmarkSearch,
+    Folder,
     GlobalSettings,
     Tag,
     UserProfile,
@@ -32,6 +34,12 @@ class BookmarkForm(forms.ModelForm):
     # Use URLField for URL
     url = forms.CharField(validators=[BookmarkURLValidator()], widget=FormInput)
     tag_string = forms.CharField(required=False, widget=TagAutocomplete)
+    folder = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        empty_label="Unfiled",
+        widget=FormSelect,
+    )
     # Do not require title and description as they may be empty
     title = forms.CharField(max_length=512, required=False, widget=FormInput)
     description = forms.CharField(required=False, widget=FormTextarea)
@@ -46,6 +54,7 @@ class BookmarkForm(forms.ModelForm):
         fields = [
             "url",
             "tag_string",
+            "folder",
             "title",
             "description",
             "notes",
@@ -75,6 +84,14 @@ class BookmarkForm(forms.ModelForm):
         super().__init__(
             data, instance=instance, initial=initial, error_class=FormErrorList
         )
+        owner = getattr(request, "user", None)
+        if owner is not None and owner.is_authenticated:
+            folder_field = self.fields["folder"]
+            folder_field.queryset = Folder.objects.filter(owner=owner)
+            folder_field.choices = [
+                ("", folder_field.empty_label),
+                *FolderTree(owner).paths(),
+            ]
 
     @property
     def is_auto_close(self):
@@ -91,10 +108,25 @@ class BookmarkForm(forms.ModelForm):
     def save(self, commit=False):
         tag_string = convert_tag_string(self.data["tag_string"])
         bookmark = super().save(commit=False)
-        if self.instance.pk:
-            return update_bookmark(bookmark, tag_string, self.request.user)
+        if bookmark.pk:
+            return update_bookmark(
+                bookmark,
+                tag_string,
+                self.request.user,
+                change_folder="folder" in self.data,
+            )
         else:
             return create_bookmark(bookmark, tag_string, self.request.user)
+
+    def save_if_valid(self):
+        if not self.is_valid():
+            return False
+        try:
+            self.save()
+        except Folder.DoesNotExist:
+            self.add_error("folder", "This folder is no longer available.")
+            return False
+        return True
 
     def clean_url(self):
         # When creating a bookmark, the service logic prevents duplicate URLs by
@@ -119,6 +151,49 @@ def convert_tag_string(tag_string: str):
     # Tag strings coming from inputs are space-separated, however services.bookmarks functions expect comma-separated
     # strings
     return tag_string.replace(" ", ",")
+
+
+class FolderForm(forms.ModelForm):
+    parent = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        empty_label="Top level",
+        widget=FormSelect,
+    )
+
+    class Meta:
+        model = Folder
+        fields = ["name", "parent"]
+        widgets = {"name": FormInput}
+
+    def __init__(self, owner, *args, **kwargs):
+        super().__init__(*args, **kwargs, error_class=FormErrorList)
+        self.instance.owner = owner
+        if self.instance.pk:
+            del self.fields["parent"]
+        else:
+            parent_field = self.fields["parent"]
+            parent_field.queryset = Folder.objects.filter(owner=owner)
+            parent_field.choices = [
+                ("", parent_field.empty_label),
+                *FolderTree(owner).paths(),
+            ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not self.errors:
+            parent_id = self.instance.parent_id
+            if "parent" in cleaned_data:
+                parent = cleaned_data["parent"]
+                parent_id = parent.pk if parent else None
+            duplicate = Folder.objects.filter(
+                owner=self.instance.owner,
+                parent_id=parent_id,
+                name=cleaned_data["name"],
+            ).exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                self.add_error("name", "A folder with this name already exists here.")
+        return cleaned_data
 
 
 class TagForm(forms.ModelForm):
@@ -268,6 +343,7 @@ class BookmarkSearchForm(forms.Form):
     q = forms.CharField()
     user = forms.ChoiceField(required=False, widget=FormSelect)
     bundle = forms.CharField(required=False)
+    folder = forms.CharField(required=False)
     sort = forms.ChoiceField(choices=SORT_CHOICES, widget=FormSelect)
     shared = forms.ChoiceField(choices=FILTER_SHARED_CHOICES, widget=forms.RadioSelect)
     unread = forms.ChoiceField(choices=FILTER_UNREAD_CHOICES, widget=forms.RadioSelect)

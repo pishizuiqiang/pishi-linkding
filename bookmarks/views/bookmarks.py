@@ -4,11 +4,12 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db.models import QuerySet
 from django.http import (
+    Http404,
     HttpResponseBadRequest,
     HttpResponseForbidden,
     HttpResponseRedirect,
 )
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
 from bookmarks import queries, utils
@@ -16,6 +17,7 @@ from bookmarks.forms import BookmarkForm
 from bookmarks.models import (
     Bookmark,
     BookmarkSearch,
+    Folder,
 )
 from bookmarks.services import assets as asset_actions
 from bookmarks.services import tasks
@@ -39,14 +41,32 @@ from bookmarks.utils import get_safe_return_url
 from bookmarks.views import access, contexts, turbo
 
 
-@login_required
-def index(request: HttpRequest):
-    if request.method == "POST":
-        return search_action(request)
+def _folder_scope(request: HttpRequest, value: str | None) -> Folder | str | None:
+    if value is None or value == BookmarkSearch.FOLDER_UNFILED:
+        return value
+    try:
+        folder_id = int(value)
+    except ValueError as error:
+        raise Http404("Folder not found") from error
+    return get_object_or_404(Folder, owner=request.user, pk=folder_id)
 
+
+def _active_search(request: HttpRequest) -> BookmarkSearch:
     search = BookmarkSearch.from_request(
         request, request.GET, request.user_profile.search_preferences
     )
+    search.folder = _folder_scope(request, request.GET.get("folder"))
+    return search
+
+
+@login_required
+def index(request: HttpRequest):
+    if request.method == "POST":
+        return search_action(
+            request, folder=_folder_scope(request, request.POST.get("folder"))
+        )
+
+    search = _active_search(request)
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     bundles = contexts.BundlesContext(request)
     tag_cloud = contexts.ActiveTagCloudContext(request, search)
@@ -60,6 +80,7 @@ def index(request: HttpRequest):
             "page_title": "Bookmarks - Linkding",
             "bookmark_list": bookmark_list,
             "bundles": bundles,
+            "folder_navigation": contexts.FolderNavigation(request, search),
             "tag_cloud": tag_cloud,
             "details": bookmark_details,
         },
@@ -67,9 +88,7 @@ def index(request: HttpRequest):
 
 
 def index_update(request: HttpRequest):
-    search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
-    )
+    search = _active_search(request)
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     tag_cloud = contexts.ActiveTagCloudContext(request, search)
     details = contexts.get_details_context(
@@ -193,7 +212,7 @@ def render_bookmarks_update(request, bookmark_list, tag_cloud, details):
     )
 
 
-def search_action(request: HttpRequest):
+def search_action(request: HttpRequest, folder: Folder | str | None = None):
     if "save" in request.POST:
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
@@ -205,6 +224,7 @@ def search_action(request: HttpRequest):
     search = BookmarkSearch.from_request(
         request, request.POST, request.user_profile.search_preferences
     )
+    search.folder = folder
     base_url = request.path
     query_params = search.query_params
     query_string = urllib.parse.urlencode(query_params)
@@ -221,8 +241,7 @@ def convert_tag_string(tag_string: str):
 @login_required
 def new(request: HttpRequest):
     form = BookmarkForm(request)
-    if request.method == "POST" and form.is_valid():
-        form.save()
+    if request.method == "POST" and form.save_if_valid():
         if form.is_auto_close:
             return HttpResponseRedirect(reverse("linkding:bookmarks.close"))
         else:
@@ -242,8 +261,7 @@ def edit(request: HttpRequest, bookmark_id: int):
         request.GET.get("return_url"), reverse("linkding:bookmarks.index")
     )
 
-    if request.method == "POST" and form.is_valid():
-        form.save()
+    if request.method == "POST" and form.save_if_valid():
         return HttpResponseRedirect(return_url)
 
     status = 422 if request.method == "POST" and not form.is_valid() else 200
@@ -270,13 +288,13 @@ def unarchive(request: HttpRequest, bookmark_id: int | str):
 def unshare(request: HttpRequest, bookmark_id: int | str):
     bookmark = access.bookmark_write(request, bookmark_id)
     bookmark.shared = False
-    bookmark.save()
+    bookmark.save(update_fields=["shared"])
 
 
 def mark_as_read(request: HttpRequest, bookmark_id: int | str):
     bookmark = access.bookmark_write(request, bookmark_id)
     bookmark.unread = False
-    bookmark.save()
+    bookmark.save(update_fields=["unread"])
 
 
 def create_html_snapshot(request: HttpRequest, bookmark_id: int | str):
@@ -306,17 +324,17 @@ def update_state(request: HttpRequest, bookmark_id: int | str):
     bookmark.is_archived = request.POST.get("is_archived") == "on"
     bookmark.unread = request.POST.get("unread") == "on"
     bookmark.shared = request.POST.get("shared") == "on"
-    bookmark.save()
+    bookmark.save(update_fields=["is_archived", "unread", "shared"])
 
 
 @login_required
 def index_action(request: HttpRequest):
-    search = BookmarkSearch.from_request(
-        request, request.GET, request.user_profile.search_preferences
-    )
+    search = _active_search(request)
     query = queries.query_bookmarks(request.user, request.user_profile, search)
 
-    response = handle_action(request, query)
+    response = handle_action(
+        request, query, limit_selected_to_query=isinstance(search.folder, Folder)
+    )
     if response:
         return response
 
@@ -358,7 +376,12 @@ def shared_action(request: HttpRequest):
     return utils.redirect_with_query(request, reverse("linkding:bookmarks.shared"))
 
 
-def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
+def handle_action(
+    request: HttpRequest,
+    query: QuerySet[Bookmark] = None,
+    *,
+    limit_selected_to_query: bool = False,
+):
     # Single bookmark actions
     if "archive" in request.POST:
         return archive(request, request.POST["archive"])
@@ -393,8 +416,15 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
             # Query full list of bookmarks across all pages
             bookmark_ids = query.only("id").values_list("id", flat=True)
         else:
-            # Use only selected bookmarks
+            # Restrict selected IDs to the current folder and filter scope.
             bookmark_ids = request.POST.getlist("bookmark_id")
+            if limit_selected_to_query:
+                safe_ids = [
+                    int(value)
+                    for value in bookmark_ids
+                    if value.isascii() and value.isdecimal() and len(value) <= 18
+                ]
+                bookmark_ids = query.filter(pk__in=safe_ids).values_list("id", flat=True)
 
         if bulk_action == "bulk_archive":
             return archive_bookmarks(bookmark_ids, request.user)

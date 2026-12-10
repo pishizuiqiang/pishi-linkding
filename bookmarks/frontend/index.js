@@ -5,6 +5,7 @@ import "./components/confirm-dropdown.js";
 import "./components/details-modal.js";
 import "./components/dropdown.js";
 import "./components/filter-drawer.js";
+import "./components/folder-manager.js";
 import "./components/form.js";
 import "./components/modal.js";
 import "./components/search-autocomplete.js";

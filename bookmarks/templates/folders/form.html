@@ -1,0 +1,42 @@
+{% extends 'shared/layout.html' %}
+{% load shared %}
+{% block content %}
+  <main aria-labelledby="main-heading">
+    <div class="section-header">
+      <h1 id="main-heading">
+        {% if folder %}
+          Edit folder
+        {% else %}
+          New folder
+        {% endif %}
+      </h1>
+    </div>
+    {% include 'shared/messages.html' %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="form-group">
+        {% formlabel form.name "Name" %}
+        {% formfield form.name autofocus=True %}
+        {{ form.name.errors }}
+      </div>
+      {% if form.parent %}
+        <div class="form-group">
+          {% formlabel form.parent "Parent folder" %}
+          {% formfield form.parent %}
+          {{ form.parent.errors }}
+        </div>
+      {% endif %}
+      <div class="form-group">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a href="{% url 'linkding:folders.index' %}" class="btn">Cancel</a>
+      </div>
+    </form>
+    {% if folder %}
+      <form method="post" action="{% url 'linkding:folders.delete' folder.id %}" class="mt-2">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-error" data-confirm>Delete folder</button>
+      </form>
+    {% endif %}
+  </main>
+{% endblock %}

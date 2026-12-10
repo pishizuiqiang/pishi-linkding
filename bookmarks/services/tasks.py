@@ -239,7 +239,7 @@ def _refresh_metadata_task(bookmark_id: int):
         bookmark.description = metadata.description
     bookmark.date_modified = timezone.now()
 
-    bookmark.save()
+    bookmark.save(update_fields=["title", "description", "date_modified"])
     logger.info(f"Successfully refreshed metadata for bookmark. url={bookmark.url}")
 
 

@@ -1,0 +1,22 @@
+{% for node in nodes %}
+  <li>
+    <div class="folder-manage-row">
+      {% if node.children %}
+        <button type="button" class="folder-toggle btn btn-link" aria-expanded="true" aria-controls="folder-children-{{ node.folder.id }}" aria-label="Toggle {{ node.folder.name }}">▾</button>
+      {% else %}
+        <span class="folder-toggle-spacer" aria-hidden="true"></span>
+      {% endif %}
+      <a class="folder-manage-name" href="{% url 'linkding:bookmarks.index' %}?folder={{ node.folder.id }}">{{ node.folder.name }}</a>
+      <div class="folder-manage-actions">
+        <button type="button" class="btn btn-link" data-folder-action="create" data-url="{% url 'linkding:folders.new' %}" data-parent="{{ node.folder.id }}" data-name="{{ node.folder.name }}" aria-label="New subfolder in {{ node.folder.name }}">+ Subfolder</button>
+        <button type="button" class="btn btn-link" data-folder-action="rename" data-url="{% url 'linkding:folders.edit' node.folder.id %}" data-name="{{ node.folder.name }}" aria-label="Rename {{ node.folder.name }}">Rename</button>
+        <button type="button" class="btn btn-link" data-folder-action="delete" data-url="{% url 'linkding:folders.delete' node.folder.id %}" data-name="{{ node.folder.name }}" aria-label="Delete {{ node.folder.name }}">Delete</button>
+      </div>
+    </div>
+    {% if node.children %}
+      <ul id="folder-children-{{ node.folder.id }}" data-folder-children="{{ node.folder.id }}">
+        {% include 'folders/nodes.html' with nodes=node.children %}
+      </ul>
+    {% endif %}
+  </li>
+{% endfor %}

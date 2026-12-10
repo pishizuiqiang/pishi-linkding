@@ -37,6 +37,15 @@
                    class="url-display">{{ bookmark_item.url }}</a>
               </div>
             {% endif %}
+            {% if bookmark_item.folder_path %}
+              <div class="folder-path">
+                {% if bookmark_item.folder_url %}
+                  <a href="{{ bookmark_item.folder_url }}">{{ bookmark_item.folder_path }}</a>
+                {% else %}
+                  <span>{{ bookmark_item.folder_path }}</span>
+                {% endif %}
+              </div>
+            {% endif %}
             {% if bookmark_list.description_display == 'inline' %}
               <div class="description inline truncate">
                 {% if bookmark_item.tags %}

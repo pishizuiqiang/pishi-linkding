@@ -1,0 +1,17 @@
+<section aria-label="Folders">
+  <div class="section-header no-wrap">
+    <h2>Folders</h2>
+    <a class="btn btn-link ml-auto" href="{% url 'linkding:folders.index' %}">Manage folders</a>
+  </div>
+  <ul class="folder-tree">
+    <li>
+      <a href="{{ folder_navigation.all_url }}"
+         {% if folder_navigation.show_all %}aria-current="page"{% endif %}>All bookmarks</a>
+    </li>
+    <li>
+      <a href="{{ folder_navigation.unfiled_url }}"
+         {% if folder_navigation.show_unfiled %}aria-current="page"{% endif %}>Unfiled</a>
+    </li>
+    {% include 'bookmarks/folder_nodes.html' with nodes=folder_navigation.roots %}
+  </ul>
+</section>

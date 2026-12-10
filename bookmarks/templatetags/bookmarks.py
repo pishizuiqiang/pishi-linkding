@@ -6,6 +6,11 @@ from bookmarks.models import BookmarkSearch
 register = template.Library()
 
 
+@register.simple_tag
+def folder_url(navigation, folder_id):
+    return navigation.url_for(folder_id)
+
+
 @register.inclusion_tag(
     "bookmarks/search.html", name="bookmark_search", takes_context=True
 )

@@ -29,6 +29,7 @@
                        variant="small">
   </ld-tag-autocomplete>
   <button data-confirm
+          {% if bookmark_list.folder_has_descendants %}data-confirm-question="This action may include bookmarks in subfolders. Continue?"{% endif %}
           type="submit"
           name="bulk_execute"
           class="btn btn-link btn-sm">

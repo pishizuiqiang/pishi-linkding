@@ -34,6 +34,9 @@
     </main>
     {# Filters #}
     <div class="side-panel col-1 hide-md">
+      {% if folder_navigation %}
+        {% include 'bookmarks/folder_section.html' %}
+      {% endif %}
       {% if bundles %}
         {% include 'bookmarks/bundle_section.html' %}
       {% endif %}

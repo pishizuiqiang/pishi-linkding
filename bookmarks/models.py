@@ -50,6 +50,35 @@ def build_tag_string(tag_names: list[str], delimiter: str = ","):
     return delimiter.join(tag_names)
 
 
+class Folder(models.Model):
+    name = models.CharField(max_length=128)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="children",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "name"],
+                condition=Q(parent__isnull=True),
+                name="unique_root_folder_name",
+            ),
+            models.UniqueConstraint(
+                fields=["owner", "parent", "name"],
+                condition=Q(parent__isnull=False),
+                name="unique_child_folder_name",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Bookmark(models.Model):
     url = models.CharField(max_length=2048, validators=[BookmarkURLValidator()])
     url_normalized = models.CharField(max_length=2048, blank=True, db_index=True)
@@ -70,6 +99,13 @@ class Bookmark(models.Model):
     date_modified = models.DateTimeField()
     date_accessed = models.DateTimeField(blank=True, null=True)
     owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    folder = models.ForeignKey(
+        Folder,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="bookmarks",
+    )
     tags = models.ManyToManyField(Tag)
     latest_snapshot = models.ForeignKey(
         "BookmarkAsset",
@@ -222,6 +258,8 @@ class BookmarkBundle(models.Model):
 
 
 class BookmarkSearch:
+    FOLDER_UNFILED = "unfiled"
+
     SORT_ADDED_ASC = "added_asc"
     SORT_ADDED_DESC = "added_desc"
     SORT_MODIFIED_ASC = "modified_asc"
@@ -241,6 +279,7 @@ class BookmarkSearch:
         "q",
         "user",
         "bundle",
+        "folder",
         "sort",
         "shared",
         "unread",
@@ -252,6 +291,7 @@ class BookmarkSearch:
         "q": "",
         "user": "",
         "bundle": None,
+        "folder": None,
         "sort": SORT_ADDED_DESC,
         "shared": FILTER_SHARED_OFF,
         "unread": FILTER_UNREAD_OFF,
@@ -280,6 +320,7 @@ class BookmarkSearch:
         self.q = q or self.defaults["q"]
         self.user = user or self.defaults["user"]
         self.bundle = bundle or self.defaults["bundle"]
+        self.folder: Folder | str | None = None
         self.sort = sort or self.defaults["sort"]
         self.shared = shared or self.defaults["shared"]
         self.unread = unread or self.defaults["unread"]
@@ -331,6 +372,9 @@ class BookmarkSearch:
     def from_request(request: any, query_dict: QueryDict, preferences: dict = None):
         initial_values = {}
         for param in BookmarkSearch.params:
+            if param == "folder":
+                # Private Web views resolve and assign the folder scope.
+                continue
             value = query_dict.get(param)
             if value:
                 if param == "bundle":

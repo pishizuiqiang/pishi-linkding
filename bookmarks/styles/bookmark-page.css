@@ -124,6 +124,30 @@
   }
 }
 
+.folder-tree,
+.folder-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.folder-tree ul {
+  padding-inline-start: var(--unit-4);
+}
+
+.folder-tree li {
+  padding-block: var(--unit-h);
+  overflow-wrap: anywhere;
+}
+
+.folder-tree summary {
+  cursor: pointer;
+}
+
+.folder-tree [aria-current="page"] {
+  font-weight: 600;
+}
+
 /* Bookmark list */
 @keyframes appear {
   0% {
@@ -247,6 +271,12 @@ ul.bookmark-list {
     & .url-display {
       font-size: var(--font-size-sm);
       color: var(--secondary-link-color);
+    }
+
+    & .folder-path {
+      font-size: var(--font-size-sm);
+      color: var(--secondary-link-color);
+      overflow-wrap: anywhere;
     }
 
     & .description {

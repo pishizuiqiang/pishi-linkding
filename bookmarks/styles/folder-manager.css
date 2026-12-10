@@ -1,0 +1,100 @@
+.folder-manage-tree,
+.folder-manage-tree ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.folder-manage-tree ul {
+  padding-inline-start: 1.5rem;
+  margin-inline-start: 0.65rem;
+}
+.folder-manage-tree li {
+  position: relative;
+  margin-top: 0;
+}
+.folder-manage-tree ul > li::before,
+.folder-manage-tree ul > li::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: -1.5rem;
+  border-color: var(--border-color);
+}
+.folder-manage-tree ul > li::before {
+  top: 0;
+  bottom: 0;
+  border-inline-start: 1px solid var(--border-color);
+}
+.folder-manage-tree ul > li:last-child::before {
+  bottom: auto;
+  height: 1.2rem;
+}
+.folder-manage-tree ul > li::after {
+  top: 1.2rem;
+  width: 1.5rem;
+  border-top: 1px solid var(--border-color);
+}
+.folder-manage-tree
+  ul
+  > li:has(> .folder-manage-row > .folder-toggle-spacer)::after {
+  width: 2.8rem;
+}
+.folder-manage-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding-block: 0.35rem;
+}
+.folder-manage-row:has(+ ul:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: 0.65rem;
+  top: 1.2rem;
+  bottom: 0;
+  border-inline-start: 1px solid var(--border-color);
+}
+.folder-toggle,
+.folder-toggle-spacer {
+  width: 1.5rem;
+  flex: 0 0 1.5rem;
+}
+.folder-manage-name {
+  overflow-wrap: anywhere;
+}
+.folder-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+.folder-dialog {
+  max-width: min(32rem, 90vw);
+  width: 100%;
+  border: 1px solid var(--modal-container-border-color);
+  border-radius: var(--modal-border-radius);
+  background: var(--modal-container-bg-color);
+  color: inherit;
+  padding: 1.5rem;
+}
+.folder-dialog::backdrop {
+  background: var(--modal-overlay-bg-color);
+}
+.folder-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.folder-dialog-errors:not(:empty) {
+  color: var(--error-color, #c0392b);
+  margin-top: 0.75rem;
+}
+@media (max-width: 600px) {
+  .folder-manage-actions {
+    width: 100%;
+    margin-inline-start: 1.85rem;
+  }
+}

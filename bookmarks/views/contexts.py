@@ -8,6 +8,7 @@ from django.http import Http404
 from django.urls import reverse
 
 from bookmarks import queries, utils
+from bookmarks.folders import folder_tree_for_search
 from bookmarks.forms import BookmarkSearchForm
 from bookmarks.models import (
     Bookmark,
@@ -134,6 +135,8 @@ class BookmarkItem:
         bookmark: Bookmark,
         user: User,
         profile: UserProfile,
+        folder_tree=None,
+        current_folder_id=None,
     ) -> None:
         self.bookmark = bookmark
 
@@ -168,6 +171,20 @@ class BookmarkItem:
         self.unread = bookmark.unread
         self.owner = bookmark.owner
         self.details_url = context.details(bookmark.id)
+        self.folder_path = None
+        self.folder_url = None
+        if folder_tree is not None:
+            if bookmark.folder_id is None:
+                self.folder_path = "Unfiled"
+            else:
+                self.folder_path = folder_tree.relative_path(
+                    bookmark.folder_id, current_folder_id
+                )
+                if self.folder_path:
+                    params = context.query_params.copy()
+                    params["folder"] = bookmark.folder_id
+                    params.pop("page", None)
+                    self.folder_url = f"{context.index_url}?{params.urlencode()}"
 
         css_classes = []
         if bookmark.unread:
@@ -212,9 +229,24 @@ class BookmarkListContext:
         bookmarks_page = paginator.get_page(page_number)
         # Prefetch related objects, this avoids n+1 queries when accessing fields in templates
         models.prefetch_related_objects(bookmarks_page.object_list, "owner", "tags")
+        folder_tree = (
+            folder_tree_for_search(user, search)
+            if isinstance(request_context, ActiveBookmarksContext)
+            else None
+        )
+        current_folder_id = getattr(search.folder, "pk", None)
+        current_node = folder_tree.nodes.get(current_folder_id) if folder_tree else None
+        self.folder_has_descendants = bool(current_node and current_node.children)
 
         self.items = [
-            BookmarkItem(request_context, bookmark, user, user_profile)
+            BookmarkItem(
+                request_context,
+                bookmark,
+                user,
+                user_profile,
+                folder_tree=folder_tree,
+                current_folder_id=current_folder_id,
+            )
             for bookmark in bookmarks_page
         ]
         self.is_empty = paginator.count == 0
@@ -270,6 +302,13 @@ class ActiveBookmarkListContext(BookmarkListContext):
     bulk_edit_enabled = True
     bulk_edit_disabled_actions = "bulk_unarchive"
     request_context = ActiveBookmarksContext
+
+    def __init__(self, request: HttpRequest, search: BookmarkSearch):
+        super().__init__(request, search)
+        if search.folder == BookmarkSearch.FOLDER_UNFILED:
+            self.list_title = "Unfiled"
+        elif search.folder is not None:
+            self.list_title = search.folder.name
 
 
 class ArchivedBookmarkListContext(BookmarkListContext):
@@ -640,6 +679,32 @@ def get_details_context(
         return None
 
     return context_type(request, bookmark)
+
+
+class FolderNavigation:
+    def __init__(self, request: HttpRequest, search: BookmarkSearch):
+        self.context = ActiveBookmarksContext(request)
+        tree = folder_tree_for_search(request.user, search)
+        self.roots = tree.roots
+        self.active_id = getattr(search.folder, "pk", None)
+        self.expanded = set()
+        node = tree.nodes.get(self.active_id)
+        while node is not None:
+            self.expanded.add(node.folder.pk)
+            node = tree.nodes.get(node.folder.parent_id)
+        self.show_all = search.folder is None
+        self.show_unfiled = search.folder == BookmarkSearch.FOLDER_UNFILED
+        self.all_url = self.url_for()
+        self.unfiled_url = self.url_for(BookmarkSearch.FOLDER_UNFILED)
+
+    def url_for(self, value=None):
+        params = self.context.query_params.copy()
+        params.pop("page", None)
+        params.pop("folder", None)
+        if value is not None:
+            params["folder"] = value
+        query = params.urlencode()
+        return f"{self.context.index_url}?{query}" if query else self.context.index_url
 
 
 class BundlesContext:

@@ -6,6 +6,20 @@
     <br>
 </div>
 
+## About this fork
+
+This is an independent fork of [linkding](https://github.com/sissbruecker/linkding), based on upstream v1.47.0, with optional hierarchical bookmark folders. It retains tags, bundles and search; selecting a parent folder includes bookmarks in its descendants.
+
+Folder creation, renaming, empty-folder deletion and bookmark assignment are supported in the web interface. Folder hierarchy is not currently preserved by HTML import/export, and existing REST API responses do not expose folder assignments. Back up your data before upgrading.
+
+The official upstream Docker images do **not** include this fork's changes. To build the standard image from this repository:
+
+```sh
+docker build --target linkding -f docker/default.Dockerfile -t linkding-folders:local .
+```
+
+The upstream instructions and documentation below describe the original project; adjust image names when deploying this fork.
+
 ##  Introduction
 
 linkding is a bookmark manager that you can host yourself.

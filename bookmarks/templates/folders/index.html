@@ -1,0 +1,37 @@
+{% extends 'shared/layout.html' %}
+{% block content %}
+  <main aria-labelledby="main-heading" data-folder-manager>
+    <div class="section-header">
+      <h1 id="main-heading">Folders</h1>
+      <button type="button" class="btn btn-primary" data-folder-action="create" data-url="{% url 'linkding:folders.new' %}">New folder</button>
+    </div>
+    {% include 'shared/messages.html' %}
+    {% if nodes %}
+      <ul class="folder-manage-tree" aria-label="Folders">
+        {% include 'folders/nodes.html' with nodes=nodes %}
+      </ul>
+    {% else %}
+      <p>No folders yet.</p>
+    {% endif %}
+    <div class="mt-2">
+      <a href="{% url 'linkding:bookmarks.index' %}">Back to bookmarks</a>
+    </div>
+    <dialog class="folder-dialog" aria-labelledby="folder-dialog-title">
+      <form method="post" data-folder-form>
+        {% csrf_token %}
+        <h2 id="folder-dialog-title"></h2>
+        <p data-folder-description></p>
+        <div data-folder-name-group>
+          <label for="folder-name">Name</label>
+          <input id="folder-name" name="name" type="text" maxlength="256" class="form-input">
+        </div>
+        <input type="hidden" name="parent">
+        <div class="folder-dialog-errors" role="alert" aria-live="assertive"></div>
+        <div class="folder-dialog-actions">
+          <button type="button" class="btn" data-folder-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary" data-folder-submit>Save</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+{% endblock %}

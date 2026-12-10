@@ -1,8 +1,9 @@
 import logging
 
+from django.db import transaction
 from django.utils import timezone
 
-from bookmarks.models import Bookmark, User, parse_tag_string
+from bookmarks.models import Bookmark, Folder, User, parse_tag_string
 from bookmarks.services import auto_tagging, tasks, website_loader
 from bookmarks.services.tags import get_or_create_tags
 
@@ -22,7 +23,12 @@ def create_bookmark(
 
     if existing_bookmark is not None:
         _merge_bookmark_data(bookmark, existing_bookmark)
-        return update_bookmark(existing_bookmark, tag_string, current_user)
+        change_folder = bookmark.folder_id is not None
+        if change_folder:
+            existing_bookmark.folder_id = bookmark.folder_id
+        return update_bookmark(
+            existing_bookmark, tag_string, current_user, change_folder=change_folder
+        )
 
     # Set currently logged in user as owner
     bookmark.owner = current_user
@@ -32,10 +38,11 @@ def create_bookmark(
         bookmark.date_added = timezone.now()
     if not bookmark.date_modified:
         bookmark.date_modified = timezone.now()
-    bookmark.save()
-    # Update tag list
-    _update_bookmark_tags(bookmark, tag_string, current_user)
-    bookmark.save()
+    with transaction.atomic():
+        _lock_bookmark_folder(bookmark, current_user)
+        bookmark.save()
+        _update_bookmark_tags(bookmark, tag_string, current_user)
+        bookmark.save()
     # Create snapshot on web archive
     tasks.create_web_archive_snapshot(current_user, bookmark, False)
     # Load favicon
@@ -52,15 +59,32 @@ def create_bookmark(
     return bookmark
 
 
-def update_bookmark(bookmark: Bookmark, tag_string, current_user: User):
-    # Detect URL change
-    original_bookmark = Bookmark.objects.get(id=bookmark.id)
-    has_url_changed = original_bookmark.url != bookmark.url
-    # Update tag list
-    _update_bookmark_tags(bookmark, tag_string, current_user)
-    # Update dates
-    bookmark.date_modified = timezone.now()
-    bookmark.save()
+def update_bookmark(
+    bookmark: Bookmark, tag_string, current_user: User, *, change_folder: bool = False
+):
+    update_fields = [
+        "url",
+        "url_normalized",
+        "title",
+        "description",
+        "notes",
+        "unread",
+        "shared",
+        "is_archived",
+        "date_added",
+        "date_modified",
+    ]
+    with transaction.atomic():
+        if change_folder:
+            _lock_bookmark_folder(bookmark, current_user)
+            update_fields.append("folder")
+        original_bookmark = Bookmark.objects.get(id=bookmark.id)
+        if not change_folder:
+            bookmark.folder_id = original_bookmark.folder_id
+        has_url_changed = original_bookmark.url != bookmark.url
+        _update_bookmark_tags(bookmark, tag_string, current_user)
+        bookmark.date_modified = timezone.now()
+        bookmark.save(update_fields=update_fields)
     # Update favicon
     tasks.load_favicon(current_user, bookmark)
     # Update preview image
@@ -73,6 +97,11 @@ def update_bookmark(bookmark: Bookmark, tag_string, current_user: User):
     return bookmark
 
 
+def _lock_bookmark_folder(bookmark: Bookmark, user: User):
+    if bookmark.folder_id is not None:
+        Folder.objects.select_for_update().get(pk=bookmark.folder_id, owner=user)
+
+
 def enhance_with_website_metadata(bookmark: Bookmark):
     metadata = website_loader.load_website_metadata(bookmark.url)
     if not bookmark.title:
@@ -81,13 +110,13 @@ def enhance_with_website_metadata(bookmark: Bookmark):
     if not bookmark.description:
         bookmark.description = metadata.description or ""
 
-    bookmark.save()
+    bookmark.save(update_fields=["title", "description"])
 
 
 def archive_bookmark(bookmark: Bookmark):
     bookmark.is_archived = True
     bookmark.date_modified = timezone.now()
-    bookmark.save()
+    bookmark.save(update_fields=["is_archived", "date_modified"])
     return bookmark
 
 
@@ -102,7 +131,7 @@ def archive_bookmarks(bookmark_ids: [int | str], current_user: User):
 def unarchive_bookmark(bookmark: Bookmark):
     bookmark.is_archived = False
     bookmark.date_modified = timezone.now()
-    bookmark.save()
+    bookmark.save(update_fields=["is_archived", "date_modified"])
     return bookmark
 
 

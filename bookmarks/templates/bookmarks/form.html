@@ -25,6 +25,11 @@
     <div class="form-input-hint auto-tags"></div>
   </div>
   <div class="form-group">
+    {% formlabel form.folder "Folder" %}
+    {% formfield form.folder %}
+    {{ form.folder.errors }}
+  </div>
+  <div class="form-group">
     <div class="d-flex justify-between align-baseline">
       {% formlabel form.title "Title" %}
       <div class="flex">
