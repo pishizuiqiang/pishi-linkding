@@ -20,6 +20,34 @@ Authorization: Token <Token>
 
 The following resources are available:
 
+### Folder snapshot (Pishi Linkding)
+
+```text
+GET /api/folder-snapshot/
+```
+
+Returns a read-only snapshot for the authenticated token owner. This endpoint is specific to Pishi Linkding. It includes all of the owner's folders (including empty ones) and all of their unarchived bookmarks, including bookmarks they have shared. It does not include bookmarks owned by another account. Existing bookmark and sharing endpoints are unchanged.
+
+Example response:
+
+```json
+{
+  "version": 1,
+  "folders": [
+    {"id": 10, "name": "Work", "parent_id": null},
+    {"id": 12, "name": "Docs", "parent_id": 10}
+  ],
+  "bookmarks": [
+    {"id": 21, "title": "API docs", "url": "https://example.com/docs", "folder_id": 12, "tag_names": ["api"]},
+    {"id": 22, "title": "", "url": "https://example.com/", "folder_id": null, "tag_names": []}
+  ]
+}
+```
+
+`parent_id: null` denotes a root folder; `folder_id: null` denotes an unfiled bookmark. Use IDs rather than names to connect records. A bookmark title may be empty, in which case clients can display its URL.
+
+There is no pagination or filtering on this endpoint; one response contains the complete data, even beyond the default page size of the regular bookmark API. Folders, assignments and tags reflect a single database read, so clients do not have to merge records from different requests. Apply a successfully validated response as a full replacement for the previous local snapshot. If the request fails or is incomplete, retain the previous snapshot and retry later. Changes after the database read appear on a subsequent refresh.
+
 ### Bookmarks
 
 **List**

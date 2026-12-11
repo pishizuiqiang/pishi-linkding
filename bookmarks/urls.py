@@ -5,6 +5,7 @@ from django.urls import include, path, re_path
 from bookmarks import feeds
 from bookmarks.admin import linkding_admin_site
 from bookmarks.api import routes as api_routes
+from bookmarks.api.folder_snapshot import folder_snapshot
 from bookmarks.views import assets as assets_views
 from bookmarks.views import auth as linkding_auth_views
 from bookmarks.views import bookmarks as bookmarks_views
@@ -95,6 +96,7 @@ urlpatterns = [
     # Toasts
     path("toasts/acknowledge", toasts_views.acknowledge, name="toasts.acknowledge"),
     # API
+    path("api/folder-snapshot/", folder_snapshot, name="folder-snapshot"),
     path("api/", include(api_routes.default_router.urls)),
     path("api/bookmarks/", include(api_routes.bookmark_router.urls)),
     path(
