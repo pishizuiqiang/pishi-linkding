@@ -6,9 +6,11 @@
     <br>
 </div>
 
-## About this fork
+# Pishi Linkding
 
-This is an independent fork of [linkding](https://github.com/sissbruecker/linkding), based on upstream v1.47.0, with optional hierarchical bookmark folders. It retains tags, bundles and search; selecting a parent folder includes bookmarks in its descendants.
+Pishi Linkding is an independently maintained community fork of [linkding](https://github.com/sissbruecker/linkding), based on upstream v1.47.0. It is not an official linkding project and is not affiliated with or endorsed by the upstream maintainers.
+
+This fork adds optional hierarchical bookmark folders. It retains tags, bundles and search; selecting a parent folder includes bookmarks in its descendants.
 
 Folder creation, renaming, empty-folder deletion and bookmark assignment are supported in the web interface. Folder hierarchy is not currently preserved by HTML import/export, and existing REST API responses do not expose folder assignments. Back up your data before upgrading.
 
