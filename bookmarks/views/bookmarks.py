@@ -333,7 +333,7 @@ def index_action(request: HttpRequest):
     query = queries.query_bookmarks(request.user, request.user_profile, search)
 
     response = handle_action(
-        request, query, limit_selected_to_query=isinstance(search.folder, Folder)
+        request, query, limit_selected_to_query=search.folder is not None
     )
     if response:
         return response

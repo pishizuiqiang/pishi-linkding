@@ -116,6 +116,36 @@ class FolderNavigationTestCase(BookmarkFactoryMixin, BookmarkListTestMixin, Test
         response = self.client.get(self.index, {"folder": self.grandchild.pk})
         self.assertNotContains(response, "This action may include bookmarks in subfolders")
 
+    def test_unfiled_selection_is_scoped_again_when_submitted(self):
+        filters = {"folder": "unfiled", "q": "#Oracle"}
+        url = f"{self.action}?{urlencode(filters)}"
+        moved = self.add_bookmark("Moved", None, self.unfiled_bookmark.tags.all())
+        untagged = self.add_bookmark("No tag", None, [])
+        archived = self.setup_bookmark(
+            tags=self.unfiled_bookmark.tags.all(), unread=True, is_archived=True
+        )
+        other = self.setup_user()
+        foreign = self.setup_bookmark(
+            user=other, tags=[self.setup_tag(user=other, name="Oracle")], unread=True
+        )
+        self.assertVisibleBookmarks(
+            self.client.get(self.index, filters), [moved, self.unfiled_bookmark]
+        )
+        Bookmark.objects.filter(pk=moved.pk).update(folder=self.child)
+
+        excluded = [moved.pk, untagged.pk, archived.pk, foreign.pk, "invalid"]
+        data = {"bulk_execute": "", "bulk_action": "bulk_read"}
+        for allowed in ([], [self.unfiled_bookmark.pk]):
+            with self.subTest(allowed=allowed):
+                response = self.client.post(
+                    url, {**data, "bookmark_id": excluded + allowed}
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertCountEqual(
+                    Bookmark.objects.filter(unread=False).values_list("pk", flat=True),
+                    allowed,
+                )
+
     def test_folder_is_preserved_by_tags_pagination_and_preferences(self):
         self.user.profile.items_per_page = 1
         self.user.profile.save()
